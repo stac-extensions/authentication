@@ -6,6 +6,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `clients` field (optional) on `openIdConnect` schemes: clients that can sign in at the
+  OpenID Connect provider without a client secret, with their grant types and redirect URLs
+  (OpenID Connect Client Object, following openEO's default clients)
+
 ## [v1.2.0] - 2026-09-01
 
 ### Added
