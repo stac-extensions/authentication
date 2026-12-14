@@ -173,6 +173,9 @@
           "items": {
             "type": "string"
           }
+        },
+        "credentialProvider": {
+          "$ref": "#/definitions/s3_credential_provider"
         }
       },
       "allOf": [
@@ -365,6 +368,44 @@
           }
         },
         {
+          "$comment": "An S3 scheme with credentialProvider must reference at least one input scheme. Other scheme types cannot use credentialProvider.",
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "s3"
+              }
+            }
+          },
+          "then": {
+            "if": {
+              "type": "object",
+              "required": [
+                "credentialProvider"
+              ]
+            },
+            "then": {
+              "type": "object",
+              "required": [
+                "auth:refs"
+              ],
+              "properties": {
+                "auth:refs": {
+                  "type": "array",
+                  "minItems": 1
+                }
+              }
+            }
+          },
+          "else": {
+            "type": "object",
+            "properties": {
+              "credentialProvider": false
+            }
+          }
+        },
+        {
           "$comment": "A tokenExchange flow consumes another scheme's token: the scheme must reference at least one scheme; the token obtained through whichever one the client uses is the RFC 8693 subject_token.",
           "if": {
             "type": "object",
@@ -395,6 +436,42 @@
               }
             }
           }
+        }
+      ]
+    },
+    "s3_credential_provider": {
+      "title": "S3 Credential Provider Object",
+      "type": "object",
+      "oneOf": [
+        {
+          "title": "Credentials endpoint",
+          "type": "object",
+          "required": [
+            "type",
+            "url"
+          ],
+          "properties": {
+            "type": {
+              "const": "credentialsEndpoint"
+            },
+            "url": {
+              "title": "HTTPS URL that returns temporary S3 credentials",
+              "type": "string",
+              "format": "uri",
+              "pattern": "^https://"
+            },
+            "format": {
+              "title": "Response format",
+              "type": "string",
+              "enum": [
+                "awsContainer",
+                "earthdata"
+              ],
+              "default": "awsContainer"
+            }
+          },
+          "additionalProperties": false,
+          "description": "GET the url with the referenced scheme's token as a bearer token; sign S3 requests with the returned credentials and renew them before they expire."
         }
       ]
     },

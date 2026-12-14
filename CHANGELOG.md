@@ -6,6 +6,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `credentialProvider` field on `s3` schemes, with a `credentialsEndpoint` type: the client gets temporary
+  S3 credentials from an HTTPS endpoint, authenticated by the token of a referenced scheme, in the AWS
+  container credentials format (`awsContainer`, the default) or the NASA Earthdata format (`earthdata`)
+
 ## [v1.2.0] - 2026-09-01
 
 ### Added
