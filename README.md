@@ -18,6 +18,8 @@ URLs returned from a user-defined API. See the [Signed URL](#url-signing) sectio
 - Examples:
   - [Item example](examples/item.json): Shows the basic usage of the extension in a STAC Item
   - [Collection example](examples/collection.json): Shows the basic usage of the extension in a STAC Collection
+  - [S3 credentials endpoint example](examples/collection-s3-credentials-endpoint.json): Gets temporary S3 signing
+    credentials from an HTTPS endpoint that the data provider runs
 - [JSON Schema](json-schema/schema.json)
 - [Changelog](./CHANGELOG.md)
 
@@ -57,7 +59,7 @@ included in the scheme type standards below.
 | Name                | Description |
 | ------------------- | ----------- |
 | `http`              | Simple HTTP authentication mechanisms (Basic, Bearer, Digest, etc.). |
-| `s3`                | Simple S3 authentication.                                    |
+| `s3`                | S3 request signing, with an optional credential provider.    |
 | `signedUrl`         | Signs URLs with a user-defined authentication API.           |
 | `oauth2`            | [Open Authentication (OAuth) 2.0](https://datatracker.ietf.org/doc/html/rfc6749) configuration |
 | `apiKey`            | Description of [API key](https://swagger.io/docs/specification/authentication/api-keys/) authentication included in request headers, query parameters, or cookies. |
@@ -77,6 +79,7 @@ library can be described, as well as a custom signed URL authentication scheme.
 | `type`             | string                                                       | *All*                 | **REQUIRED**. The authentication scheme type used to access the data (`http` \| `s3` \| `signedUrl` \| `oauth2` \| `apiKey` \| `openIdConnect` \| a custom scheme type ). |
 | `description`      | string                                                       | *All*                 | Additional instructions for authentication. [CommonMark 0.29](https://commonmark.org/) syntax MAY be used for rich text representation. |
 | `auth:refs`        | \[string\]                                                  | *All*                 | Keys of other entries in `auth:schemes` that may supply this scheme's input: any *one* of the referenced schemes is completed first, and the token it yields is the input to this one. **REQUIRED with at least one entry** for an `oauth2` scheme declaring a `tokenExchange` flow (the token obtained through whichever referenced scheme was used is the RFC 8693 `subject_token`); MAY be used by other types, e.g. a `signedUrl` scheme naming the scheme(s) whose token authenticates requests to its `authorizationApi`. References MUST NOT form cycles. |
+| `credentialProvider` | [S3 Credential Provider Object](#s3-credential-provider-object) | `s3` | How the client gets credentials for S3 Signature Version 4 requests. When present, `auth:refs` is **REQUIRED** with at least one entry. |
 | `name`             | string                                                       | `apiKey`              | **REQUIRED.** The name of the header, query, or cookie parameter to be used. |
 | `in`               | string                                                       | `apiKey`              | **REQUIRED.** The location of the API key (`query` \| `header` \| `cookie`). |
 | `scheme`           | string                                                       | `http`                | **REQUIRED.** The name of the HTTP Authorization scheme to be used in the [Authorization header as defined in RFC7235](https://tools.ietf.org/html/rfc7235#section-5.1).  The values used SHOULD be registered in the [IANA Authentication Scheme registry](https://www.iana.org/assignments/http-authschemes/http-authschemes.xhtml). (`basic` \| `bearer` \| `digest` \| `dpop` \| `hoba` \| `mutual` \| `negotiate` \| `oauth` (1.0) \| `privatetoken` \| `scram-sha-1` \| `scram-sha-256` \| `vapid`) |
@@ -85,6 +88,54 @@ library can be described, as well as a custom signed URL authentication scheme.
 
 The column "Applies to" specifies for which values of `type` the fields only apply.
 They are also only required in this context.
+
+### S3 Credential Provider Object
+
+`credentialProvider` tells an S3 client how to get temporary credentials for signing its requests.
+The scheme's `auth:refs` names the scheme(s) whose token authenticates the client to the provider.
+Without `credentialProvider`, the client uses its configured credentials, such as an AWS profile.
+
+| Field Name | Type   | Applies to            | Description |
+| ---------- | ------ | --------------------- | ----------- |
+| `type`     | string | *All*                 | **REQUIRED.** `credentialsEndpoint`. |
+| `url`      | string | `credentialsEndpoint` | **REQUIRED.** HTTPS URL that returns temporary credentials. |
+| `format`   | string | `credentialsEndpoint` | The response format (`awsContainer` \| `earthdata`). Defaults to `awsContainer`. |
+
+Credentials, tokens and their expiry MUST NOT appear in STAC metadata.
+
+#### Credentials endpoint
+
+The data provider runs an endpoint that decides who may read the data and issues temporary credentials
+for it, typically from AWS STS `AssumeRole` with a session policy limited to the data.
+The access decision stays with the provider's API rather than in IAM, and the client signs its S3
+requests itself, so reading a large or chunked asset (Zarr, COG) needs one credential, not one signed
+URL per request.
+
+The client sends `GET` to `url` with the token from the referenced scheme in the `Authorization`
+header (`Authorization: Bearer <token>`), signs S3 requests with the returned credentials, including
+the session token, and renews them before they expire.
+The endpoint MUST refuse a request without a valid token, and SHOULD limit the credentials it returns
+to the data the scheme guards.
+
+With `format` `awsContainer`, the response is the
+[AWS container credentials](https://docs.aws.amazon.com/sdkref/latest/guide/feature-container-credentials.html)
+format, with the expiry as an RFC 3339 timestamp in UTC:
+
+```json
+{
+  "AccessKeyId": "ASIAIOSFODNN7EXAMPLE",
+  "SecretAccessKey": "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY",
+  "Token": "IQoJb3JpZ2luX2VjEXAMPLE",
+  "Expiration": "2026-12-14T21:30:00Z"
+}
+```
+
+The AWS SDKs and GDAL fetch and renew these credentials themselves when `AWS_CONTAINER_CREDENTIALS_FULL_URI`
+is set to `url` and `AWS_CONTAINER_AUTHORIZATION_TOKEN` to `Bearer <token>`.
+
+With `format` `earthdata`, the response has the same values as `accessKeyId`, `secretAccessKey`,
+`sessionToken` and `expiration`, as returned by the `s3credentials` endpoints of NASA Earthdata
+Cloud. The client maps them to its SDK's credentials.
 
 ### OAuth2 Flow Object
 
@@ -410,6 +461,10 @@ with a proper reference to `AWS_PROFILE` in the file `AWS_CONFIG_FILE`.
 For more information please see either
 [GDAL vsis3](https://gdal.org/en/latest/user/virtual_file_systems.html#vsis3-aws-s3-files) or
 [AWS CLI](https://docs.aws.amazon.com/cli/v1/userguide/cli-configure-files.html) documentation. 
+
+To get temporary credentials from an endpoint instead, use `credentialProvider`; see the
+[S3 Credential Provider Object](#s3-credential-provider-object) and its
+[example](examples/collection-s3-credentials-endpoint.json).
 
 Additionally, if the `s3` authentication method is referred to through `auth:refs`, you should disable signing requests,
 e.g. through setting `AWS_NO_SIGN_REQUEST` to `NO`. Otherwise it should be `YES`.
