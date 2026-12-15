@@ -163,6 +163,10 @@
             "openIdConnect"
           ]
         },
+        "title": {
+          "title": "Authentication scheme title",
+          "type": "string"
+        },
         "description": {
           "title": "Authentication scheme description",
           "type": "string"

@@ -6,6 +6,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `title` listed for the Authentication Scheme Object, as defined in Common Metadata
+
 ## [v1.2.0] - 2026-09-01
 
 ### Added

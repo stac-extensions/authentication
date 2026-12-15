@@ -43,6 +43,7 @@
     "auth:schemes": {
       "oauth": {
         "type": "oauth2",
+        "title": "Example login",
         "description": "requires a login and user token",
         "flows": {
           "authorizationCode": {
